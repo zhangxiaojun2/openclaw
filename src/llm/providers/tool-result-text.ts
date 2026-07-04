@@ -10,6 +10,21 @@ const MEDIA_ONLY_TOOL_RESULT_TYPES = new Set([
   ...IMAGE_TOOL_RESULT_TYPES,
   ...AUDIO_TOOL_RESULT_TYPES,
 ]);
+const NON_TEXT_MEDIA_TYPES = new Set([
+  "image",
+  "image_url",
+  "input_image",
+  "audio",
+  "input_audio",
+  "output_audio",
+]);
+
+function isNonTextMediaBlock(block: unknown): boolean {
+  if (!block || typeof block !== "object") return false;
+  const type = (block as Record<string, unknown>).type;
+  if (typeof type !== "string") return false;
+  return NON_TEXT_MEDIA_TYPES.has(type);
+}
 const INLINE_DATA_URI_PATTERN =
   /(^|[^A-Za-z0-9_])data:([a-z][a-z0-9.+-]*\/[a-z0-9.+-]+(?:;[a-z0-9.+-]+=[^,;"'\s]+|;base64)*,[^\s"'<>)]+)/gi;
 const MIME_KEY_CANDIDATES = [
@@ -136,7 +151,12 @@ export function describeToolResultMediaPlaceholder(blocks: readonly unknown[]): 
       (type && IMAGE_TOOL_RESULT_TYPES.has(type)) ||
       mimeType?.toLowerCase().startsWith("image/")
     ) {
-      hasImage = true;
+      // Defensive: if the block also contains text, it's not a pure image block.
+      // This prevents user-uploaded image blocks from contaminating tool result
+      // text output for non-multimodal models (issue #99881).
+      if (typeof record.text !== "string" || record.text.trim().length === 0) {
+        hasImage = true;
+      }
     }
     if (
       (type && AUDIO_TOOL_RESULT_TYPES.has(type)) ||
@@ -163,7 +183,9 @@ export function extractToolResultBlockText(block: unknown): string | undefined {
     return undefined;
   }
   const record = block as Record<string, unknown>;
-  if (typeof record.type === "string" && MEDIA_ONLY_TOOL_RESULT_TYPES.has(record.type)) {
+  // Filter out all non-text media blocks (image, audio, etc.) to prevent
+  // user-uploaded image blocks from contaminating tool result text (issue #99881).
+  if (isNonTextMediaBlock(block)) {
     return undefined;
   }
   if (record.type === "text") {
