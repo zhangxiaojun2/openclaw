@@ -120,8 +120,8 @@ export class ChatPage extends OpenClawLightDomElement {
       event.dataTransfer.dropEffect = "copy";
     }
     const target = event.target instanceof Element ? event.target : null;
-    const pane = target?.closest<ChatPaneElement>("openclaw-chat-pane");
-    if (!pane || !this.contains(pane)) {
+    const pane = this.resolvePaneTarget(target);
+    if (!pane) {
       // Dividers and pane gaps sit between drop targets; keep the last preview
       // instead of flickering it away while the pointer crosses them.
       return;
@@ -171,7 +171,7 @@ export class ChatPage extends OpenClawLightDomElement {
     event.preventDefault();
     const sessionKey = readSessionDragData(event.dataTransfer);
     const target = event.target instanceof Element ? event.target : null;
-    const pane = target?.closest<ChatPaneElement>("openclaw-chat-pane");
+    const pane = this.resolvePaneTarget(target);
     // Fall back to the retained preview when the drop lands on a divider or
     // gap, so the drop always matches what the indicator promised.
     const indicator =
@@ -200,6 +200,22 @@ export class ChatPage extends OpenClawLightDomElement {
       this.dragFrame = 0;
     }
     this.dropIndicator = null;
+  }
+
+  /**
+   * Map an event target to the containing pane, handling both body hits
+   * (pane or descendants) and header hits (sibling of the pane, inside the
+   * same .chat-split-view__cell wrapper).
+   */
+  private resolvePaneTarget(target: Element | null): ChatPaneElement | null {
+    if (!target) return null;
+    // Direct hit on the pane body or its descendants.
+    const direct = target.closest<ChatPaneElement>("openclaw-chat-pane");
+    if (direct && this.contains(direct)) return direct;
+    // Header hit: walk up to the enclosing cell, then find the pane inside it.
+    const cell = target.closest<HTMLElement>(".chat-split-view__cell");
+    if (!cell || !this.contains(cell)) return null;
+    return cell.querySelector<ChatPaneElement>("openclaw-chat-pane") ?? null;
   }
 
   private resolveDropIndicator(pane: ChatPaneElement, x: number, y: number): DropIndicator | null {
